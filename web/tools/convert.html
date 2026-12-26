@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>护考小练 · Excel 转题库（老师用）</title>
+<link rel="stylesheet" href="../css/app.css">
+<style>#app{padding:16px} pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:.85rem}</style>
+</head>
+<body>
+<div id="app">
+  <h1>Excel 转题库（老师用）</h1>
+  <p class="muted small">选择按模板填好的 .xlsx，这个页面会逐题检查，没有错误时生成 questions.json 和 questions.js。文件只在你自己的浏览器里处理，不会上传。</p>
+  <label>选择 Excel 文件<input type="file" id="f" accept=".xlsx"></label>
+  <div id="out" aria-live="polite"></div>
+</div>
+<script src="../js/core/xlsx.js"></script>
+<script src="../js/core/validate.js"></script>
+<script>
+(function () {
+  var out = document.getElementById('out');
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function inflate(raw) {
+    if (typeof DecompressionStream === 'undefined') return Promise.reject(new Error('这个浏览器太旧，请用新版 Chrome、Edge 或 Safari，或者用 tools 文件夹里的转换脚本'));
+    var ds = new DecompressionStream('deflate-raw');
+    var stream = new Blob([raw]).stream().pipeThrough(ds);
+    return new Response(stream).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+  function save(name, text, type) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type }));
+    a.download = name; a.textContent = '下载 ' + name; a.className = 'btn btn-primary';
+    return a;
+  }
+  document.getElementById('f').addEventListener('change', function (e) {
+    var file = e.target.files[0]; if (!file) return;
+    out.innerHTML = '<p>正在检查…</p>';
+    file.arrayBuffer().then(function (buf) {
+      return HK.xlsx.read(new Uint8Array(buf), inflate, '题目');
+    }).then(function (book) {
+      var t = HK.xlsx.toObjects(book.rows);
+      var missing = HK.validate.COLUMNS.filter(function (c) { return t.header.indexOf(c) < 0; });
+      if (missing.length) { out.innerHTML = '<p class="warn">表头缺少这些列：' + esc(missing.join('、')) + '。请用题库模板，不要改表头。</p>'; return; }
+      var r = HK.validate.rowsToBank(t.objects, { updated: new Date().toISOString().slice(0, 10) });
+      var report = HK.validate.formatReport(r);
+      if (r.errors.length) {
+        out.innerHTML = '<p class="warn">发现 ' + r.errors.length + ' 处错误，改好后再选一次文件。</p><pre>' + esc(report) + '</pre>';
+        return;
+      }
+      var qs = r.bank.questions, json = JSON.stringify(r.bank, null, 2);
+      var n = function (s) { return qs.filter(function (q) { return q.status === s; }).length; };
+      out.innerHTML = '<p class="result result-ok">检查通过：共 ' + qs.length + ' 题（已审核 ' + n('已审核') + '，草稿 ' + n('草稿') + '，已停用 ' + n('已停用') + '，示例 ' + n('示例，未审核') + '）。</p>' +
+        (report ? '<pre>' + esc(report) + '</pre>' : '') + '<p class="small muted">把下面两个文件都放进网站的 data 文件夹，替换旧文件。</p>';
+      out.appendChild(save('questions.json', json + '\n', 'application/json'));
+      out.appendChild(save('questions.js', '/* 由 convert.html 生成，内容和 questions.json 相同 */\nwindow.HK_BANK = ' + json + ';\n', 'text/javascript'));
+    }).catch(function (err) { out.innerHTML = '<p class="warn">读不了这个文件：' + esc(err.message) + '</p>'; });
+  });
+})();
+</script>
+</body>
+</html>
