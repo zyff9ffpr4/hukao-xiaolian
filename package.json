@@ -1,0 +1,12 @@
+{
+  "name": "hukao-xiaolian",
+  "version": "0.1.0",
+  "private": true,
+  "description": "护考小练：中文护考刷题网页（纯前端，可离线）",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "scripts": {
+    "test": "node --test test/unit/*.test.js",
+    "convert": "node tools/excel-to-json.js tools/题库模板.xlsx web/data/questions.json",
+    "test:browser": "node test/browser/run.js"
+  }
+}
